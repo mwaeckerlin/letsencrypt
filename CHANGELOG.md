@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-01 **2.0.4**
+    - A push cancels the running pipeline of an earlier commit of the same branch
+
 - 2026-09-26 **2.0.3**
     - The end to end test waits for the second certificate instead of failing when it is issued a moment later
 
