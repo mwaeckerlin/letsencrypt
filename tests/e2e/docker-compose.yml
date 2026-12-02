@@ -4,24 +4,45 @@
 # domain-control challenge so no public webserver is needed -- the ACME protocol
 # and the certificate issuance are real, only the challenge is short-circuited.
 
-# Explicit project name so this stack never collides with other e2e stacks that
-# also live in a directory called "e2e" (compose's default project name).
-name: letsencrypt-e2e
+# The project name and the image tag come from tests/run-e2e.sh (one per
+# checkout); the machine queue attributes the containers, volumes and network to
+# the run that started them, and the runner removes only a stack whose
+# resources carry its owner.
+x-labels: &labels
+  claude.machine-run: ${PACTA_LOCK_HOLDER_MACHINE:-}
+  letsencrypt.e2e-owner: ${E2E_OWNER:?run the stack through tests/run-e2e.sh}
 
 services:
 
   pebble:
+    labels: *labels
+    user: "10001:10001"
     image: ghcr.io/letsencrypt/pebble:latest
     command: ["-config", "/test/config/pebble-config.json"]
     environment:
       PEBBLE_VA_ALWAYS_VALID: "1"
       PEBBLE_VA_NOSLEEP: "1"
 
-  # The image under test: obtains a certificate from Pebble via lego, then exits.
-  letsencrypt:
-    image: mwaeckerlin/letsencrypt
+  # The image under test, built from this project's source under the tag of
+  # this checkout. The two services below derive from it and carry the test CA
+  # of Pebble inside the image, at the path lego reads it from, so no file of
+  # the host is mounted.
+  base:
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run-e2e.sh}
     build:
       context: ../..
+
+  # Obtains a certificate from Pebble via lego, then exits.
+  letsencrypt:
+    labels: *labels
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM mwaeckerlin/letsencrypt
+        COPY pebble.minica.pem /pebble.minica.pem
+      additional_contexts:
+        mwaeckerlin/letsencrypt: service:base
     depends_on:
       - pebble
     restart: on-failure          # retry until Pebble is ready
@@ -36,14 +57,20 @@ services:
       # Trust Pebble's test CA so lego accepts its ACME endpoint certificate.
       LEGO_CA_CERTIFICATES: "/pebble.minica.pem"
     volumes:
-      - ./pebble.minica.pem:/pebble.minica.pem:ro
       - certificates:/etc/letsencrypt
       - acme:/acme
 
   # The same image in standalone mode: lego answers the challenge itself on
   # port 80, without a webroot and without prefixes.
   letsencrypt-standalone:
-    image: mwaeckerlin/letsencrypt
+    labels: *labels
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM mwaeckerlin/letsencrypt
+        COPY pebble.minica.pem /pebble.minica.pem
+      additional_contexts:
+        mwaeckerlin/letsencrypt: service:base
     depends_on:
       - pebble
     restart: on-failure          # retry until Pebble is ready
@@ -55,10 +82,10 @@ services:
       OPTIONS: "--server https://pebble:14000/dir"
       LEGO_CA_CERTIFICATES: "/pebble.minica.pem"
     volumes:
-      - ./pebble.minica.pem:/pebble.minica.pem:ro
       - certificates-standalone:/etc/letsencrypt
 
   test-runner:
+    labels: *labels
     build:
       context: .
     profiles:
@@ -76,5 +103,12 @@ services:
 
 volumes:
   certificates:
+    labels: *labels
   certificates-standalone:
+    labels: *labels
   acme:
+    labels: *labels
+
+networks:
+  default:
+    labels: *labels

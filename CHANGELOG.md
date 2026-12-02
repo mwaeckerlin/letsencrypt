@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-01 **2.0.6**
+    - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
+
 - 2026-12-01 **2.0.5**
     - A push never cancels a run that a person started by hand
 

@@ -5,31 +5,38 @@
 # Usage: bash tests/run-e2e.sh [pytest-args...]
 set -euo pipefail
 
-COMPOSE="tests/e2e/docker-compose.yml"
+COMPOSE_FILE="tests/e2e/docker-compose.yml"
 cd "$(dirname "$0")/.."
 
-cleanup() {
-    docker compose -f "$COMPOSE" down -v --remove-orphans 2>/dev/null || true
-}
-trap cleanup EXIT
+source tests/stack.sh
+stack_use letsencrypt-e2e
+COMPOSE=(docker compose -f "${COMPOSE_FILE}")
+# the image under test, built by this run from this checkout under its own tag
+export E2E_IMAGE="letsencrypt-test:e2e-${E2E_OWNER}"
+STACK_DOWN_ARGS=(--rmi local)
 
-# Always start from a clean, defined state.
-echo "==> Clean start (removing stale volumes/containers)..."
-cleanup
+# the stack with its derived images, then the image under test of this checkout;
+# a stack of another owner stays
+cleanup() {
+    stack_down && stack_image_rm "${E2E_IMAGE}" "${COMPOSE_PROJECT_NAME}-test-runner"
+}
+stack_down || exit 1
+STACK_CLEANUP=cleanup
+trap stack_finish EXIT
 
 echo "==> Building test stack..."
-docker compose -f "$COMPOSE" build --quiet
+"${COMPOSE[@]}" build --quiet || exit 1
 
 echo "==> Starting Pebble and letsencrypt..."
-docker compose -f "$COMPOSE" up -d --remove-orphans
+"${COMPOSE[@]}" up -d --remove-orphans || exit 1
 
 echo "==> Running tests..."
 EXIT=0
-docker compose -f "$COMPOSE" run --build --rm test-runner "$@" || EXIT=$?
+"${COMPOSE[@]}" run --build --rm test-runner "$@" || EXIT=$?
 
 if [[ $EXIT -ne 0 ]]; then
     echo "==> Collecting logs on failure..."
-    docker compose -f "$COMPOSE" logs 2>&1 | tail -160
+    "${COMPOSE[@]}" logs 2>&1 | tail -160
 fi
 
 exit $EXIT
