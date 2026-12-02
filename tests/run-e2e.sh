@@ -25,14 +25,14 @@ STACK_CLEANUP=cleanup
 trap stack_finish EXIT
 
 echo "==> Building test stack..."
-"${COMPOSE[@]}" build --quiet || exit 1
+"${COMPOSE[@]}" --profile runner build --quiet || exit 1
 
 echo "==> Starting Pebble and letsencrypt..."
 "${COMPOSE[@]}" up -d --remove-orphans || exit 1
 
 echo "==> Running tests..."
 EXIT=0
-"${COMPOSE[@]}" run --build --rm test-runner "$@" || EXIT=$?
+"${COMPOSE[@]}" run --rm test-runner "$@" || EXIT=$?
 
 if [[ $EXIT -ne 0 ]]; then
     echo "==> Collecting logs on failure..."

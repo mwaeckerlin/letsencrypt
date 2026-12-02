@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-02 **2.0.7**
+    - The e2e run builds the test runner together with the stack and starts it without a second build; the run with `--build` could not find the image under test that the runner's dependencies derive from
+
 - 2026-12-01 **2.0.6**
     - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
 
